@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
+import polars as pl
 import pendulum
 import pendulum.tz
 import pytest
@@ -283,6 +284,45 @@ class TestSerializers:
     )
     def test_pandas_deserialize_errors(self, klass, version, data, msg):
         from airflow.sdk.serde.serializers.pandas import deserialize
+
+        with pytest.raises(TypeError, match=msg):
+            deserialize(klass, version, data)
+
+    def test_polars_dataframe(self):
+        i = pl.DataFrame(data={"col1": [1, 2], "col2": [3, 4]})
+        e = serialize(i)
+        d = deserialize(e)
+        assert i.equals(d)
+
+    def test_polars_serializers(self):
+        from airflow.sdk.serde.serializers.polars import serialize
+
+        df = pl.DataFrame({"a": [1, 2, 3]})
+        data, classname, version, success = serialize(df)
+        assert success is True
+        assert classname == "polars.dataframe.frame.DataFrame"
+        assert version == 1
+        assert isinstance(data, str)
+        assert len(data) > 0
+
+        # Non-DataFrame returns empty
+        assert serialize(123) == ("", "", 0, False)
+
+    @pytest.mark.parametrize(
+        ("klass", "version", "data", "msg"),
+        [
+            (pl.DataFrame, 999, "", r"serialized 999 of polars.dataframe.frame.DataFrame > 1"),  # version too new
+            (
+                pl.DataFrame,
+                1,
+                123,
+                r"serialized polars.dataframe.frame.DataFrame has wrong data type .*<class 'int'>",
+            ),  # bad payload type
+            (str, 1, "", r"do not know how to deserialize builtins.str"),  # bad class
+        ],
+    )
+    def test_polars_deserialize_errors(self, klass, version, data, msg):
+        from airflow.sdk.serde.serializers.polars import deserialize
 
         with pytest.raises(TypeError, match=msg):
             deserialize(klass, version, data)

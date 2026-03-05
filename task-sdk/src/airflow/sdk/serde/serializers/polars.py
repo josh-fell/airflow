@@ -73,7 +73,7 @@ from airflow.sdk.module_loading import qualname
 
 # Lazy loading for performance reasons
 serializers = [
-    "polars.core.frame.DataFrame",
+    "polars.dataframe.frame.DataFrame",
 ]
 deserializers = serializers
 
